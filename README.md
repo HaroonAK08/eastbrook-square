@@ -2,7 +2,7 @@
 
 A walkable harbour square in the browser. You step in, look around, and talk to people standing on the cobbles. No account. One click.
 
-Live demo: _add your URL here after deploy_
+Live demo: [http://169.58.77.237:3088](http://169.58.77.237:3088)
 
 ![Enter the square](docs/enter.png)
 
