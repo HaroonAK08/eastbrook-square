@@ -4,6 +4,12 @@ A walkable harbour square in the browser. You step in, look around, and talk to 
 
 Live demo: _add your URL here after deploy_
 
+![Enter the square](docs/enter.png)
+
+![The square](docs/square.png)
+
+![Wardrobe](docs/wardrobe.png)
+
 ## What it is
 
 A small 3D district you can send to someone as a link.
