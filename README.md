@@ -19,9 +19,13 @@ A small 3D district you can send to someone as a link.
 - Four locals (Mara, Theo, Elena, Harun) answer from staff notes
 - Wardrobe: skin, hair, clothes, extras — applied on click
 - Stall for gifts and marks
-- Optional MetaMask receipt in the wardrobe
+- MetaMask authentication with a one-time signed nonce
+- ERC-1155 wearables purchased and verified on Base Sepolia
+- Explorer-linked transaction receipts and on-chain wardrobe ownership
 
 ## Try it locally
+
+Use Node.js 20 (the repository includes an `.nvmrc`), then install and run:
 
 ```bash
 npm run setup
@@ -52,8 +56,54 @@ Ask Mara how to get around. Ask Harun about budget as a visitor — he should re
 | Presence | Socket.IO |
 | Session | JWT after you enter |
 | Wallet | MetaMask (optional) |
+| Contracts | Solidity, OpenZeppelin ERC-1155, Hardhat |
+| Testnet | Base Sepolia |
 
-Data is JSON on disk. That is enough for a public demo. A production build would sit on Postgres, Redis, and a vector store.
+Application data is JSON on disk. That is enough for a public demo. Durable wearable ownership and purchase receipts can settle through the `EastbrookAssets` contract on Base Sepolia. A production application layer would use Postgres, Redis, an event indexer, and a vector store.
+
+## Blockchain vertical slice
+
+The blockchain integration deliberately keeps high-frequency world state off-chain. Movement, presence, and AI chat stay on Node and Socket.IO; only wallet identity, durable wearable ownership, and marketplace receipts use the EVM.
+
+The `contracts/` workspace contains:
+
+- An ERC-1155 wearable collection with five token types.
+- Admin, minter, and emergency pauser roles.
+- Supply caps and configurable prices.
+- Exact-payment purchases, owner-controlled gifting, and treasury withdrawal.
+- Purchase events consumed by the application backend.
+- Contract tests for permissions, payments, supply, pausing, gifting, and withdrawal.
+- A repeatable Hardhat deployment script for Base Sepolia.
+
+After an on-chain purchase, the server fetches the transaction receipt from Base Sepolia and verifies the contract address, success status, buyer wallet, token ID, amount, and `WearablePurchased` event. Only then does it add the wearable to the application profile and update the 3D avatar.
+
+### Local contract workflow
+
+```bash
+npm install --prefix contracts
+npm run compile --prefix contracts
+npm test --prefix contracts
+```
+
+### Deploy to Base Sepolia
+
+1. Copy `contracts/.env.example` to a private environment file or configure Hardhat keystore variables.
+2. Set `ASSET_METADATA_URI` to a pinned ERC-1155 IPFS metadata URI.
+3. Fund a dedicated testnet deployer with Base Sepolia ETH.
+4. Run the deployment script:
+
+```bash
+npm run deploy:base-sepolia --prefix contracts
+```
+
+5. Configure the resulting address in both services:
+
+```text
+client: VITE_ASSET_CONTRACT_ADDRESS
+server: ASSET_CONTRACT_ADDRESS
+```
+
+The client automatically requests Base Sepolia (chain ID `84532`) and shows an explorer link after confirmation. Never use or commit a production wallet private key for this demo.
 
 ## Repo
 

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url'
 import jwt from 'jsonwebtoken'
 import bcrypt from 'bcryptjs'
 import { Server } from 'socket.io'
-import { verifyMessage } from 'ethers'
+import { Interface, JsonRpcProvider, verifyMessage } from 'ethers'
 import { v4 as uuid } from 'uuid'
 import { initStore, publicUser } from './store.js'
 import { answer, allowedKbFor } from './ai.js'
@@ -15,6 +15,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 const PORT = Number(process.env.PORT || 3001)
 const JWT_SECRET = process.env.JWT_SECRET || 'eastbrook-square-secret'
+const ASSET_CONTRACT_ADDRESS = String(process.env.ASSET_CONTRACT_ADDRESS || '').toLowerCase()
+const BASE_SEPOLIA_RPC_URL = process.env.BASE_SEPOLIA_RPC_URL || 'https://sepolia.base.org'
+const chainProvider = ASSET_CONTRACT_ADDRESS ? new JsonRpcProvider(BASE_SEPOLIA_RPC_URL, 84532) : null
+const assetInterface = new Interface([
+  'event WearablePurchased(address indexed buyer, uint256 indexed tokenId, uint256 amount, uint256 value)'
+])
+const TOKEN_ACCESSORIES = { 1: 'glasses', 2: 'cap', 3: 'pack', 4: 'scarf', 5: 'jacket' }
 const store = initStore()
 
 const app = express()
@@ -187,13 +194,13 @@ app.post('/api/auth/wallet', (req, res) => {
       avatar: {
         color: '#6b5344',
         accent: '#e8dcc8',
-        accessory: 'glasses',
+        accessory: 'none',
         skin: '#e0ac69',
         hair: '#2b1d14',
         hairStyle: 'short',
         nftId: null
       },
-      owned: ['glasses'],
+      owned: [],
       gifts: [],
       createdAt: Date.now()
     }
@@ -215,13 +222,14 @@ app.patch('/api/me/avatar', auth, (req, res) => {
   if (req.body.accessory) {
     accessory = req.body.accessory
     if (accessory !== 'none' && !user.owned.includes(accessory)) {
-      user.owned = [...user.owned, accessory]
+      return res.status(403).json({ error: 'Purchase this wearable before equipping it.' })
     }
   }
   const skin = req.body.skin || user.avatar.skin
   const hair = req.body.hair || user.avatar.hair
   const hairStyle = req.body.hairStyle || user.avatar.hairStyle
-  user.avatar = { ...user.avatar, color, accent, accessory, skin, hair, hairStyle }
+  const nftId = user.avatar.nftId
+  user.avatar = { ...user.avatar, color, accent, accessory, skin, hair, hairStyle, nftId }
   store.users = users
   res.json({ user: publicUser(user) })
 })
@@ -271,14 +279,71 @@ app.post('/api/wallet/send', auth, (req, res) => {
   res.json({ user: publicUser(from) })
 })
 
-app.post('/api/me/mint', auth, (req, res) => {
-  const users = store.users
-  const user = users.find((u) => u.id === req.user.id)
-  if (!user.wallet) return res.status(400).json({ error: 'Connect MetaMask first so the NFT can bind to an address.' })
-  if (user.avatar.nftId) return res.json({ user: publicUser(user), already: true })
-  user.avatar.nftId = `EB-${user.wallet.slice(2, 6).toUpperCase()}-${String(Date.now()).slice(-6)}`
-  store.users = users
-  res.json({ user: publicUser(user) })
+app.post('/api/blockchain/sync-purchase', auth, async (req, res) => {
+  if (!chainProvider || !/^0x[a-f0-9]{40}$/.test(ASSET_CONTRACT_ADDRESS)) {
+    return res.status(503).json({ error: 'On-chain settlement is not configured on this server.' })
+  }
+  if (!req.user.wallet) return res.status(400).json({ error: 'Authenticate with MetaMask first.' })
+
+  const hash = String(req.body.hash || '')
+  const expectedTokenId = Number(req.body.tokenId)
+  if (!/^0x[a-fA-F0-9]{64}$/.test(hash) || !TOKEN_ACCESSORIES[expectedTokenId]) {
+    return res.status(400).json({ error: 'A valid purchase transaction and wearable are required.' })
+  }
+
+  try {
+    const receipt = await chainProvider.getTransactionReceipt(hash)
+    if (!receipt || receipt.status !== 1 || receipt.to?.toLowerCase() !== ASSET_CONTRACT_ADDRESS) {
+      return res.status(400).json({ error: 'The Base Sepolia purchase is not confirmed.' })
+    }
+
+    const purchase = receipt.logs
+      .filter((log) => log.address.toLowerCase() === ASSET_CONTRACT_ADDRESS)
+      .map((log) => {
+        try {
+          return assetInterface.parseLog(log)
+        } catch {
+          return null
+        }
+      })
+      .find((event) =>
+        event?.name === 'WearablePurchased' &&
+        event.args.buyer.toLowerCase() === req.user.wallet.toLowerCase() &&
+        Number(event.args.tokenId) === expectedTokenId &&
+        event.args.amount > 0n
+      )
+
+    if (!purchase) return res.status(400).json({ error: 'No matching wearable purchase was found.' })
+    if (store.ledger.some((entry) =>
+      entry.userId === req.user.id && entry.transactionHash?.toLowerCase() === hash.toLowerCase()
+    )) {
+      return res.json({ user: publicUser(req.user), verified: true, alreadySynced: true })
+    }
+
+    const users = store.users
+    const user = users.find((entry) => entry.id === req.user.id)
+    const accessory = TOKEN_ACCESSORIES[expectedTokenId]
+    if (!user.owned.includes(accessory)) user.owned = [...user.owned, accessory]
+    user.avatar = {
+      ...user.avatar,
+      accessory,
+      nftId: `BASE-${expectedTokenId}-${hash.slice(2, 8).toUpperCase()}`
+    }
+    store.users = users
+    store.ledger = [...store.ledger, {
+      id: uuid(),
+      type: 'onchain-buy',
+      userId: user.id,
+      itemId: accessory,
+      tokenId: expectedTokenId,
+      transactionHash: hash,
+      blockNumber: receipt.blockNumber,
+      at: Date.now()
+    }]
+    res.json({ user: publicUser(user), verified: true })
+  } catch {
+    res.status(502).json({ error: 'Could not verify the transaction on Base Sepolia.' })
+  }
 })
 
 app.get('/api/admin/state', auth, adminOnly, (_req, res) => {

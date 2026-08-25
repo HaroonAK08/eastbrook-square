@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api.js'
+import { api, connectMetaMask } from '../api.js'
 import { useStore } from '../store.js'
 
 export default function Login() {
@@ -19,6 +19,18 @@ export default function Login() {
     }
   }
 
+  async function enterWithWallet() {
+    setBusy(true)
+    setError('')
+    try {
+      loginSuccess(await connectMetaMask())
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="login gate">
       <div className="login-hero">
@@ -31,6 +43,10 @@ export default function Login() {
         <button className="btn primary enter" disabled={busy} onClick={enter}>
           {busy ? 'Stepping in…' : 'Enter the square'}
         </button>
+        <button className="btn wallet enter" disabled={busy} onClick={enterWithWallet}>
+          Connect MetaMask
+        </button>
+        <p className="hint">Wallet sign-in uses a one-time message. It does not spend gas.</p>
         <div className="error">{error}</div>
       </div>
     </div>

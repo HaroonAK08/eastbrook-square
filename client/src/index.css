@@ -182,6 +182,52 @@ select:focus {
   color: #fff8ea;
 }
 
+.btn.wallet,
+.btn.chain-buy {
+  background: #285a75;
+  color: #f7fbff;
+  border: 1px solid #20485e;
+}
+
+.btn.wallet.enter {
+  width: auto;
+  margin-top: 10px;
+  padding: 12px 28px;
+}
+
+.badge.chain {
+  border-color: #5d8194;
+  color: #285a75;
+}
+
+.chain-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #a9bcc5;
+  background: #eef5f7;
+  border-radius: 3px;
+}
+
+.chain-card.vertical {
+  display: block;
+}
+
+.receipt {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px 12px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.receipt a {
+  grid-column: 1 / -1;
+}
+
 .btn.danger {
   background: transparent;
   color: var(--warn);

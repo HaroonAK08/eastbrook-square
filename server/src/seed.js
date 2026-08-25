@@ -94,13 +94,13 @@ export const documents = [
     id: 's1',
     kbId: 'sales',
     title: 'Marks',
-    body: 'Marks are the district currency. New visitors arrive with 250. Outfits run 55 to 140. A parcel for someone in the square is 20. Purchases hit the ledger immediately. On-chain settlement is wired through the wallet address when they mint, not on every stall tap.'
+    body: 'Marks are the district demo currency. New visitors arrive with 250. Outfits run 55 to 140. Wallet visitors can instead settle a wearable purchase through the ERC-1155 contract on Base Sepolia. The server verifies the confirmed purchase event before adding the wearable to their profile.'
   },
   {
     id: 's2',
     kbId: 'sales',
     title: 'Stall list',
-    body: 'On the rack this week: wire glasses (55), wool cap (70), canvas pack (90), linen scarf (80), field jacket (140), and a paper parcel (20). Clothes apply to the body as soon as they are paid. A minted token is a receipt on the connected address, not a separate wardrobe.'
+    body: 'On the rack this week: wire glasses (55), wool cap (70), canvas pack (90), linen scarf (80), field jacket (140), and a paper parcel (20). Guests can use marks. Wallet visitors can buy the five wearables on Base Sepolia and the wardrobe reads ownership from ERC-1155 balances.'
   },
   {
     id: 's3',
@@ -142,7 +142,7 @@ export const documents = [
     id: 'v3',
     kbId: 'strategy',
     title: 'Chain notes',
-    body: 'Settle on an EVM L2. Walking and talk stay on the server. Ownership and stall receipts go on-chain. Meshes will sit on IPFS when we stop using primitives. Contracts in Foundry, client talks through Ethers. Account abstraction after the first public evening so people can enter without a wallet install.'
+    body: 'Settlement runs on the Base Sepolia EVM L2 testnet. Walking and talk stay on the server. ERC-1155 ownership and stall receipts go on-chain, while the Node service verifies purchase events and broadcasts the resulting avatar. Metadata uses IPFS URIs. Contracts use Hardhat and OpenZeppelin, and the client talks through Ethers.'
   }
 ]
 

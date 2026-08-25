@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { io } from 'socket.io-client'
 import { getToken } from '../api.js'
+import { loadOwnedWearables } from '../blockchain.js'
 import { useStore } from '../store.js'
 import Scene from '../world/Scene.jsx'
 import ChatPanel from '../ui/ChatPanel.jsx'
@@ -22,6 +23,7 @@ export default function World() {
   const removeOther = useStore((s) => s.removeOther)
   const flash = useStore((s) => s.flash)
   const clearChat = useStore((s) => s.clearChat)
+  const setOwnedWearables = useStore((s) => s.setOwnedWearables)
 
   const socket = useMemo(
     () =>
@@ -44,6 +46,13 @@ export default function World() {
     })
     return () => socket.disconnect()
   }, [socket, loadOthers, upsertOther, removeOther, flash])
+
+  useEffect(() => {
+    if (!user.wallet) return
+    loadOwnedWearables(user.wallet)
+      .then(setOwnedWearables)
+      .catch(() => {})
+  }, [user.wallet, setOwnedWearables])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -79,6 +88,7 @@ export default function World() {
               <span className="badge">{user.role}</span>
               <span className="badge">{user.balance} marks</span>
               {user.avatar.nftId && <span className="badge">{user.avatar.nftId}</span>}
+              {user.wallet && <span className="badge chain">Base wallet</span>}
             </div>
           </div>
           <div className="actions">

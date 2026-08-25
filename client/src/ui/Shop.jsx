@@ -1,5 +1,11 @@
 import { useState } from 'react'
 import { api } from '../api.js'
+import {
+  blockchainConfigured,
+  loadOwnedWearables,
+  purchaseWearable,
+  WEARABLES
+} from '../blockchain.js'
 import { useStore } from '../store.js'
 
 export default function Shop({ onClose }) {
@@ -7,10 +13,14 @@ export default function Shop({ onClose }) {
   const world = useStore((s) => s.world)
   const setUser = useStore((s) => s.setUser)
   const flash = useStore((s) => s.flash)
+  const setOwnedWearables = useStore((s) => s.setOwnedWearables)
+  const transaction = useStore((s) => s.transaction)
+  const setTransaction = useStore((s) => s.setTransaction)
   const [giftTo, setGiftTo] = useState(world.avatars[0]?.id || '')
   const [error, setError] = useState('')
   const [sendTo, setSendTo] = useState('floor@eastbrook.app')
   const [amount, setAmount] = useState(10)
+  const [pending, setPending] = useState('')
 
   async function buy(item) {
     setError('')
@@ -22,6 +32,27 @@ export default function Shop({ onClose }) {
       flash(item.kind === 'gift' ? `Parcel left for ${giftTo}` : `Wearing ${item.name}`)
     } catch (err) {
       setError(err.message)
+    }
+  }
+
+  async function buyOnChain(item) {
+    setError('')
+    setPending(item.id)
+    setTransaction(null)
+    try {
+      const receipt = await purchaseWearable(item.accessory)
+      setTransaction(receipt)
+      setOwnedWearables(await loadOwnedWearables(receipt.address))
+      const data = await api('/api/blockchain/sync-purchase', {
+        method: 'POST',
+        body: JSON.stringify({ hash: receipt.hash, tokenId: receipt.tokenId })
+      })
+      setUser(data.user)
+      flash(`${item.name} confirmed in block ${receipt.blockNumber}`)
+    } catch (err) {
+      setError(err.shortMessage || err.reason || err.message)
+    } finally {
+      setPending('')
     }
   }
 
@@ -57,10 +88,37 @@ export default function Shop({ onClose }) {
               </div>
             </div>
             <button className="btn gold small" onClick={() => buy(item)}>
-              {item.price}
+              {item.price} marks
             </button>
+            {item.kind === 'accessory' && user.wallet && blockchainConfigured() && (
+              <button
+                className="btn chain-buy small"
+                disabled={Boolean(pending)}
+                onClick={() => buyOnChain(item)}
+              >
+                {pending === item.id ? 'Confirming…' : 'Buy on Base'}
+              </button>
+            )}
           </div>
         ))}
+      </div>
+      <div className="chain-card vertical">
+        <b>ERC-1155 settlement</b>
+        <div className="hint">
+          {!user.wallet
+            ? 'Sign in with MetaMask to purchase verifiable wearables.'
+            : blockchainConfigured()
+              ? 'Purchases settle on Base Sepolia and survive this browser session.'
+              : 'Contract deployment pending. Set VITE_ASSET_CONTRACT_ADDRESS after deployment.'}
+        </div>
+        {transaction && (
+          <div className="receipt">
+            <span>Token #{transaction.tokenId}</span>
+            <span>{transaction.price} ETH</span>
+            <span>Block {transaction.blockNumber}</span>
+            <a href={transaction.explorerUrl} target="_blank" rel="noreferrer">View transaction ↗</a>
+          </div>
+        )}
       </div>
       <label>Send a parcel to</label>
       <select value={giftTo} onChange={(e) => setGiftTo(e.target.value)}>
